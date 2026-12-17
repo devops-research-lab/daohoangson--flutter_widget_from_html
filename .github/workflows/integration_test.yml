@@ -31,7 +31,7 @@ jobs:
         patrol build android --verbose --target integration_test/auto_resize_test.dart
 
         '
-    - uses: google-github-actions/auth@ba79af03959ebeac9769e648f473a284504d9193
+    - uses: google-github-actions/auth@b7593ed2efd1c1617e1b0254da33b86225adb2a5
       with:
         credentials_json: ${{ secrets.FIREBASE_TEST_LAB_CREDENTIALS_JSON }}
     - uses: google-github-actions/setup-gcloud@77e7a554d41e2ee56fc945c52dfd3f33d12def9a
@@ -70,7 +70,7 @@ jobs:
         fastlane patrol_build
 
         '
-    - uses: google-github-actions/auth@ba79af03959ebeac9769e648f473a284504d9193
+    - uses: google-github-actions/auth@b7593ed2efd1c1617e1b0254da33b86225adb2a5
       with:
         credentials_json: ${{ secrets.FIREBASE_TEST_LAB_CREDENTIALS_JSON }}
     - uses: google-github-actions/setup-gcloud@77e7a554d41e2ee56fc945c52dfd3f33d12def9a
