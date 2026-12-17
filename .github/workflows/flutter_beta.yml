@@ -1,29 +1,21 @@
 name: Flutter@beta
-on:
-  push:
-    branches:
-      - release/beta
-  pull_request:
-    branches:
-      - release/beta
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
-
 permissions:
   contents: read
-
 jobs:
   unit_test:
     name: Unit test
     runs-on: ubuntu-latest
     env:
-      GOLDEN_SKIP: "yes"
+      GOLDEN_SKIP: 'yes'
     steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-      - name: Setup Flutter
-        uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
-        with:
-          channel: beta
-      - run: ./tool/test.sh
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+    - name: Setup Flutter
+      uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e
+      with:
+        channel: beta
+    - run: ./tool/test.sh
+'on':
+  workflow_dispatch: null

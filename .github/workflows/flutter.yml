@@ -1,53 +1,40 @@
 name: Flutter
-on:
-  push:
-    branches:
-      - master
-  pull_request:
-    branches-ignore:
-      - release/beta
-      - release/master
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
-
 permissions:
   contents: read
-
 jobs:
   unit_test:
     name: Unit test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-        with:
-          fetch-depth: 0 # for SonarCloud
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+      with:
+        fetch-depth: 0
+    - uses: actions/dependency-review-action@da24556b548a50705dd671f47852072ea4c105d9
+      if: github.base_ref
+    - name: Setup Flutter
+      uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e
+      with:
+        cache: true
+    - name: Run chromedriver
+      run: 'set -e
 
-      - uses: actions/dependency-review-action@da24556b548a50705dd671f47852072ea4c105d9 # v4.7.1
-        if: github.base_ref
 
-      - name: Setup Flutter
-        uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
-        with:
-          cache: true
+        chromedriver --port=4444 &
 
-      # TODO: investigate why this fail on GitHub Actions
-      # - run: dart format --set-exit-if-changed --output none .
+        echo CHROMEDRIVER_PORT_4444=yes >$GITHUB_ENV
 
-      - name: Run chromedriver
-        run: |
-          set -e
-
-          chromedriver --port=4444 &
-          echo CHROMEDRIVER_PORT_4444=yes >$GITHUB_ENV
-      - run: ./tool/test.sh --coverage
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: failure()
-        with:
-          name: failures
-          path: "**/failures/"
-
-      - uses: SonarSource/sonarqube-scan-action@2500896589ef8f7247069a56136f8dc177c27ccf # v5.2.0
-        env:
-          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        '
+    - run: ./tool/test.sh --coverage
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      if: failure()
+      with:
+        name: failures
+        path: '**/failures/'
+    - uses: SonarSource/sonarqube-scan-action@2500896589ef8f7247069a56136f8dc177c27ccf
+      env:
+        SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+'on':
+  workflow_dispatch: null

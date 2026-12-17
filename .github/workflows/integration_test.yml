@@ -1,113 +1,80 @@
 name: Integration test
-on:
-  push:
-    paths:
-      - .github/workflows/integration_test.yml
-      - "demo_app/**"
-      - "packages/fwfh_chewie/**"
-      - "packages/fwfh_webview/**"
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
-
 permissions:
   contents: read
-
 jobs:
   android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-      - name: Setup Flutter
-        uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
-        with:
-          cache: true
-      - uses: gradle/actions/setup-gradle@ac638b010cf58a27ee6c972d7336334ccaf61c96 # v4.4.1
-        with:
-          # only update gradle cache from demo_app.yml jobs
-          cache-read-only: true
-      - run: echo JAVA_HOME=$JAVA_HOME_17_X64 >> $GITHUB_ENV
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+    - name: Setup Flutter
+      uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e
+      with:
+        cache: true
+    - uses: gradle/actions/setup-gradle@ac638b010cf58a27ee6c972d7336334ccaf61c96
+      with:
+        cache-read-only: true
+    - run: echo JAVA_HOME=$JAVA_HOME_17_X64 >> $GITHUB_ENV
+    - name: Run patrol build
+      run: 'set -e
 
-      - name: Run patrol build
-        run: |
-          set -e
 
-          dart pub global activate patrol_cli
+        dart pub global activate patrol_cli
 
-          cd demo_app
-          flutter build apk --config-only
-          patrol build android --verbose --target integration_test/auto_resize_test.dart
 
-      - uses: google-github-actions/auth@ba79af03959ebeac9769e648f473a284504d9193 # v2.1.10
-        with:
-          credentials_json: ${{ secrets.FIREBASE_TEST_LAB_CREDENTIALS_JSON }}
-      - uses: google-github-actions/setup-gcloud@77e7a554d41e2ee56fc945c52dfd3f33d12def9a # v2.1.4
-      - name: Firebase Test Lab
-        run: |
-          set -e
+        cd demo_app
 
-          cd demo_app
-          export ANDROID_DEVICE_MODEL=redfin
-          export ANDROID_DEVICE_VERSION=30
+        flutter build apk --config-only
 
-          # https://github.com/leancodepl/patrol/blob/master/dev/e2e_app/run_android_testlab
-          gcloud firebase test android run \
-            --app build/app/outputs/apk/debug/app-debug.apk \
-            --client-details matrixLabel="GitHub #${{ github.run_id }}" \
-            --device model="$ANDROID_DEVICE_MODEL",version="$ANDROID_DEVICE_VERSION",locale=en,orientation=portrait \
-            --results-bucket=fwfh-dev-patrol-public \
-            --test build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk \
-            --timeout 10m \
-            --type instrumentation \
-            --use-orchestrator
+        patrol build android --verbose --target integration_test/auto_resize_test.dart
 
+        '
+    - uses: google-github-actions/auth@ba79af03959ebeac9769e648f473a284504d9193
+      with:
+        credentials_json: ${{ secrets.FIREBASE_TEST_LAB_CREDENTIALS_JSON }}
+    - uses: google-github-actions/setup-gcloud@77e7a554d41e2ee56fc945c52dfd3f33d12def9a
+    - name: Firebase Test Lab
+      run: "set -e\n\ncd demo_app\nexport ANDROID_DEVICE_MODEL=redfin\nexport ANDROID_DEVICE_VERSION=30\n\n# https://github.com/leancodepl/patrol/blob/master/dev/e2e_app/run_android_testlab\ngcloud firebase test android run \\\n  --app build/app/outputs/apk/debug/app-debug.apk \\\n  --client-details matrixLabel=\"GitHub #${{ github.run_id }}\" \\\n  --device model=\"$ANDROID_DEVICE_MODEL\",version=\"$ANDROID_DEVICE_VERSION\",locale=en,orientation=portrait \\\n  --results-bucket=fwfh-dev-patrol-public \\\n  --test build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk \\\n  --timeout 10m \\\n  --type instrumentation \\\n  --use-orchestrator\n"
   ios:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-      - name: Setup Flutter
-        uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
-        with:
-          cache: true
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+    - name: Setup Flutter
+      uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e
+      with:
+        cache: true
+    - name: Unlock Fastlane secrets
+      env:
+        GIT_CRYPT_KEY: ${{ secrets.GIT_CRYPT_KEY }}
+      run: 'set -e
 
-      - name: Unlock Fastlane secrets
-        env:
-          GIT_CRYPT_KEY: ${{ secrets.GIT_CRYPT_KEY }}
-        run: |
-          set -e
 
-          brew install git-crypt
-          echo "${GIT_CRYPT_KEY}" | base64 -d >/tmp/git-crypt-key
-          git-crypt unlock /tmp/git-crypt-key
-      - name: Run patrol build
-        run: |
-          set -e
+        brew install git-crypt
 
-          dart pub global activate patrol_cli
+        echo "${GIT_CRYPT_KEY}" | base64 -d >/tmp/git-crypt-key
 
-          cd demo_app/ios
-          fastlane patrol_build
+        git-crypt unlock /tmp/git-crypt-key
 
-      - uses: google-github-actions/auth@ba79af03959ebeac9769e648f473a284504d9193 # v2.1.10
-        with:
-          credentials_json: ${{ secrets.FIREBASE_TEST_LAB_CREDENTIALS_JSON }}
-      - uses: google-github-actions/setup-gcloud@77e7a554d41e2ee56fc945c52dfd3f33d12def9a # v2.1.4
-      - name: Firebase Test Lab
-        run: |
-          set -e
+        '
+    - name: Run patrol build
+      run: 'set -e
 
-          export IOS_DEVICE_MODEL=iphone13pro
-          export IOS_DEVICE_VERSION=16.6
 
-          # https://github.com/leancodepl/patrol/blob/master/dev/e2e_app/run_ios_testlab
-          cd demo_app/build/ios_integ/Build/Products
-          zip -r ios_tests.zip Release-iphoneos/*.app *.xctestrun
+        dart pub global activate patrol_cli
 
-          gcloud firebase test ios run \
-            --client-details matrixLabel="GitHub #${{ github.run_id }}" \
-            --device model="$IOS_DEVICE_MODEL",version="$IOS_DEVICE_VERSION",locale=en_US,orientation=portrait \
-            --results-bucket=fwfh-dev-patrol-public \
-            --test ios_tests.zip \
-            --timeout 10m \
-            --type xctest
+
+        cd demo_app/ios
+
+        fastlane patrol_build
+
+        '
+    - uses: google-github-actions/auth@ba79af03959ebeac9769e648f473a284504d9193
+      with:
+        credentials_json: ${{ secrets.FIREBASE_TEST_LAB_CREDENTIALS_JSON }}
+    - uses: google-github-actions/setup-gcloud@77e7a554d41e2ee56fc945c52dfd3f33d12def9a
+    - name: Firebase Test Lab
+      run: "set -e\n\nexport IOS_DEVICE_MODEL=iphone13pro\nexport IOS_DEVICE_VERSION=16.6\n\n# https://github.com/leancodepl/patrol/blob/master/dev/e2e_app/run_ios_testlab\ncd demo_app/build/ios_integ/Build/Products\nzip -r ios_tests.zip Release-iphoneos/*.app *.xctestrun\n\ngcloud firebase test ios run \\\n  --client-details matrixLabel=\"GitHub #${{ github.run_id }}\" \\\n  --device model=\"$IOS_DEVICE_MODEL\",version=\"$IOS_DEVICE_VERSION\",locale=en_US,orientation=portrait \\\n  --results-bucket=fwfh-dev-patrol-public \\\n  --test ios_tests.zip \\\n  --timeout 10m \\\n  --type xctest\n"
+'on':
+  workflow_dispatch: null

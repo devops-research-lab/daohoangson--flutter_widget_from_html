@@ -1,14 +1,9 @@
 name: Demo
-on:
-  push:
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
-
 permissions:
   contents: read
-
 jobs:
   build:
     defaults:
@@ -18,95 +13,72 @@ jobs:
       name: vercel
       url: ${{ steps.now.outputs.url }}
     permissions:
-      # write permissions are needed for `comment-on-github` step
       contents: write
       pull-requests: write
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-      - name: Setup Flutter
-        uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
-        with:
-          cache: true
-      - uses: gradle/actions/setup-gradle@ac638b010cf58a27ee6c972d7336334ccaf61c96 # v4.4.1
-      - run: echo JAVA_HOME=$JAVA_HOME_17_X64 >> $GITHUB_ENV
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+    - name: Setup Flutter
+      uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e
+      with:
+        cache: true
+    - uses: gradle/actions/setup-gradle@ac638b010cf58a27ee6c972d7336334ccaf61c96
+    - run: echo JAVA_HOME=$JAVA_HOME_17_X64 >> $GITHUB_ENV
+    - run: flutter build apk --debug
+    - name: Upload debug APK
+      id: appetize
+      run: "set -e\n\ncurl --http1.1 -v https://${{ secrets.APPETIZE_API_TOKEN }}@api.appetize.io/v1/apps \\\n  -F file=@build/app/outputs/apk/debug/app-debug.apk \\\n  -F platform=android \\\n  -F note=${{ github.sha }} \\\n  | tee build/appetize.json\n\n# An extra `echo` to force new line\n# otherwise GitHub won't be able to pick up the `set-output` command\necho\n\n_url=$( cat build/appetize.json | jq -r .publicURL )\necho \"url=${_url}\" >> $GITHUB_OUTPUT\n"
+    - run: flutter build web
+    - name: Generate supported/tags.html
+      run: 'set -e
 
-      - run: flutter build apk --debug
-      - name: Upload debug APK
-        id: appetize
-        run: |
-          set -e
 
-          curl --http1.1 -v https://${{ secrets.APPETIZE_API_TOKEN }}@api.appetize.io/v1/apps \
-            -F file=@build/app/outputs/apk/debug/app-debug.apk \
-            -F platform=android \
-            -F note=${{ github.sha }} \
-            | tee build/appetize.json
+        ( cd ./test/goldens && php tags.php >tags.html )
 
-          # An extra `echo` to force new line
-          # otherwise GitHub won't be able to pick up the `set-output` command
-          echo
+        cp -R ./test/goldens build/web/supported
 
-          _url=$( cat build/appetize.json | jq -r .publicURL )
-          echo "url=${_url}" >> $GITHUB_OUTPUT
-      - run: flutter build web
-      - name: Generate supported/tags.html
-        run: |
-          set -e
+        '
+    - run: flutter build apk --release --split-per-abi
+    - name: Copy APKs
+      run: cp -R build/app/outputs/apk/release build/web/apks
+    - name: Deploy via Vercel
+      id: now
+      env:
+        VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
+        VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+        VERCEL_TOKEN: ${{ secrets.ZEIT_TOKEN }}
+      run: "set -e\n\nnpm install --global vercel@latest\n\ncd ./build/web\necho '{' >vercel.json\necho '  \"headers\": [ { \"source\": \"/(.*)\", \"headers\": [' >>vercel.json\necho '    { \"key\": \"Cross-Origin-Embedder-Policy\", \"value\": \"credentialless\" },' >>vercel.json\necho '    { \"key\": \"Cross-Origin-Opener-Policy\", \"value\": \"same-origin\" }' >>vercel.json\necho '  ] } ],' >>vercel.json\necho '  \"rewrites\":[ { \"source\": \"/(.*)\", \"destination\":\"/\" } ]' >>vercel.json\necho '}' >>vercel.json\n\nif [ $GITHUB_REF == 'refs/heads/master' ]; then\n  _url=$( vercel  --prod --token \"${VERCEL_TOKEN}\" )\nelse\n  _url=$( vercel --token \"${VERCEL_TOKEN}\" )\nfi\necho \"url=${_url}\" >> $GITHUB_OUTPUT\n"
+    - name: Create comment
+      if: steps.now.conclusion == 'success'
+      uses: daohoangson/comment-on-github@35b21121fdbadf807678bec8210cdd7f22a934fe
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        body: '${{ github.sha }} APKs:
 
-          ( cd ./test/goldens && php tags.php >tags.html )
-          cp -R ./test/goldens build/web/supported
 
-      - run: flutter build apk --release --split-per-abi
-      - name: Copy APKs
-        run: cp -R build/app/outputs/apk/release build/web/apks
+          - [app-armeabi-v7a-release.apk](${{ steps.now.outputs.url }}/apks/app-armeabi-v7a-release.apk)
 
-      - name: Deploy via Vercel
-        # https://github.com/vercel/vercel/discussions/4468
-        id: now
-        env:
-          VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
-          VERCEL_TOKEN: ${{ secrets.ZEIT_TOKEN }}
-        run: |
-          set -e
+          - [app-arm64-v8a-release.apk](${{ steps.now.outputs.url }}/apks/app-arm64-v8a-release.apk)
 
-          npm install --global vercel@latest
+          - [app-x86_64-release.apk](${{ steps.now.outputs.url }}/apks/app-x86_64-release.apk)
 
-          cd ./build/web
-          echo '{' >vercel.json
-          echo '  "headers": [ { "source": "/(.*)", "headers": [' >>vercel.json
-          echo '    { "key": "Cross-Origin-Embedder-Policy", "value": "credentialless" },' >>vercel.json
-          echo '    { "key": "Cross-Origin-Opener-Policy", "value": "same-origin" }' >>vercel.json
-          echo '  ] } ],' >>vercel.json
-          echo '  "rewrites":[ { "source": "/(.*)", "destination":"/" } ]' >>vercel.json
-          echo '}' >>vercel.json
+          - [Debug APK](${{ steps.appetize.outputs.url }}) via https://appetize.io
 
-          if [ $GITHUB_REF == 'refs/heads/master' ]; then
-            _url=$( vercel  --prod --token "${VERCEL_TOKEN}" )
-          else
-            _url=$( vercel --token "${VERCEL_TOKEN}" )
-          fi
-          echo "url=${_url}" >> $GITHUB_OUTPUT
-      - name: Create comment
-        if: steps.now.conclusion == 'success'
-        uses: daohoangson/comment-on-github@35b21121fdbadf807678bec8210cdd7f22a934fe # v2.2.2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          body: |
-            ${{ github.sha }} APKs:
 
-            - [app-armeabi-v7a-release.apk](${{ steps.now.outputs.url }}/apks/app-armeabi-v7a-release.apk)
-            - [app-arm64-v8a-release.apk](${{ steps.now.outputs.url }}/apks/app-arm64-v8a-release.apk)
-            - [app-x86_64-release.apk](${{ steps.now.outputs.url }}/apks/app-x86_64-release.apk)
-            - [Debug APK](${{ steps.appetize.outputs.url }}) via https://appetize.io
+          Web build has been deployed to ${{ steps.now.outputs.url }}. Quick links:
 
-            Web build has been deployed to ${{ steps.now.outputs.url }}. Quick links:
 
-            - [supported/tags.html](${{ steps.now.outputs.url }}/supported/tags.html)
-            - [Hello World](${{ steps.now.outputs.url }}/#/helloworld)
-            - [Hello World (core)](${{ steps.now.outputs.url }}/#/helloworldcore)
-            - [Wordpress](${{ steps.now.outputs.url }}/#/wordpress)
-          fingerprint: "## Demo app"
-          replace: please
+          - [supported/tags.html](${{ steps.now.outputs.url }}/supported/tags.html)
+
+          - [Hello World](${{ steps.now.outputs.url }}/#/helloworld)
+
+          - [Hello World (core)](${{ steps.now.outputs.url }}/#/helloworldcore)
+
+          - [Wordpress](${{ steps.now.outputs.url }}/#/wordpress)
+
+          '
+        fingerprint: '## Demo app'
+        replace: please
+'on':
+  workflow_dispatch: null

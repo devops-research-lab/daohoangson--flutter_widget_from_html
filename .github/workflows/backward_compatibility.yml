@@ -1,34 +1,22 @@
 name: Backward compatibility
-on:
-  push:
-    branches:
-      - master
-  pull_request:
-    branches-ignore:
-      - release/beta
-      - release/master
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
-
 permissions:
   contents: read
-
 jobs:
   test:
     strategy:
       matrix:
         package:
-          - core
-          - enhanced
-          - fwfh_cached_network_image
-          - fwfh_chewie
-          - fwfh_just_audio
-          - fwfh_svg
-          - fwfh_url_launcher
-          - fwfh_webview
-
+        - core
+        - enhanced
+        - fwfh_cached_network_image
+        - fwfh_chewie
+        - fwfh_just_audio
+        - fwfh_svg
+        - fwfh_url_launcher
+        - fwfh_webview
     name: ${{ matrix.package }}
     runs-on: ubuntu-latest
     continue-on-error: true
@@ -36,60 +24,23 @@ jobs:
       run:
         working-directory: packages/${{ matrix.package }}
     env:
-      GOLDEN_SKIP: "yes"
+      GOLDEN_SKIP: 'yes'
     steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-      - name: Update pubspec.yaml
-        run: |
-          set -e
-
-          sudo snap install yq
-
-          # delete all overrides and use pub.dev versions
-          yq e 'del(.dependency_overrides)' -i pubspec.yaml
-
-          # back up SDK constraint
-          _sdkVersion=$( yq e .environment.sdk pubspec.yaml )
-
-          # replace:
-          #   foo: ^1.0.0
-          #   bar: ^2.0.0-0
-          # into:
-          #   foo: 1.0.0
-          #   bar: ^2.0.0-0 (unchanged)
-          sed -i'' -e 's#^\(  [^:]*\): ^\([0-9.]*\)$#\1: \2#' pubspec.yaml
-
-          # replace:
-          #   foo: ">=1.0.0" 
-          #   bar: ">=2.0.0 <4.0.0"
-          #   yolo: ">=3.0.0-0"
-          # into:
-          #   foo: 1.0.0
-          #   bar: 2.0.0
-          #   yolo: ">=3.0.0-0" (unchanged)
-          sed -i'' -e 's#^\(  [^:]*\): ">=\([0-9.]*\)\( <.*\)\{0,1\}"$#\1: \2#' pubspec.yaml
-
-          # restore SDK constraint
-          yq e ".environment.sdk = \"${_sdkVersion}\"" -i pubspec.yaml
-
-          # output for debugging
-          cat pubspec.yaml
-
-      - name: Setup Flutter
-        uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
-        with:
-          flutter-version-file: packages/${{ matrix.package }}/pubspec.yaml
-      - run: flutter test
-
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+    - name: Update pubspec.yaml
+      run: "set -e\n\nsudo snap install yq\n\n# delete all overrides and use pub.dev versions\nyq e 'del(.dependency_overrides)' -i pubspec.yaml\n\n# back up SDK constraint\n_sdkVersion=$( yq e .environment.sdk pubspec.yaml )\n\n# replace:\n#   foo: ^1.0.0\n#   bar: ^2.0.0-0\n# into:\n#   foo: 1.0.0\n#   bar: ^2.0.0-0 (unchanged)\nsed -i'' -e 's#^\\(  [^:]*\\): ^\\([0-9.]*\\)$#\\1: \\2#' pubspec.yaml\n\n# replace:\n#   foo: \">=1.0.0\" \n#   bar: \">=2.0.0 <4.0.0\"\n#   yolo: \">=3.0.0-0\"\n# into:\n#   foo: 1.0.0\n#   bar: 2.0.0\n#   yolo: \">=3.0.0-0\" (unchanged)\nsed -i'' -e 's#^\\(  [^:]*\\): \">=\\([0-9.]*\\)\\( <.*\\)\\{0,1\\}\"$#\\1: \\2#' pubspec.yaml\n\n# restore SDK constraint\nyq e \".environment.sdk = \\\"${_sdkVersion}\\\"\" -i pubspec.yaml\n\n# output for debugging\ncat pubspec.yaml\n"
+    - name: Setup Flutter
+      uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e
+      with:
+        flutter-version-file: packages/${{ matrix.package }}/pubspec.yaml
+    - run: flutter test
   core:
     strategy:
       matrix:
         channel:
-          - beta
-          - master
-          - stable
-
-    # In case one of these fails, create a new PR against the `release/*` branch
+        - beta
+        - master
+        - stable
     name: core@${{ matrix.channel }}
     runs-on: ubuntu-latest
     continue-on-error: true
@@ -97,34 +48,51 @@ jobs:
       run:
         working-directory: packages/core
     env:
-      GOLDEN_SKIP: "yes"
+      GOLDEN_SKIP: 'yes'
     steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-      - name: Update pubspec.yaml
-        run: |
-          set -e
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+    - name: Update pubspec.yaml
+      run: 'set -e
 
-          sudo snap install yq
 
-          # delete all overrides and use pub.dev versions
-          yq e 'del(.dependency_overrides)' -i pubspec.yaml
+        sudo snap install yq
 
-          # output for debugging
-          cat pubspec.yaml
-      - name: Setup Flutter
-        uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e # v2.21.0
-        with:
-          channel: ${{ matrix.channel }}
-      - run: flutter test
 
+        # delete all overrides and use pub.dev versions
+
+        yq e ''del(.dependency_overrides)'' -i pubspec.yaml
+
+
+        # output for debugging
+
+        cat pubspec.yaml
+
+        '
+    - name: Setup Flutter
+      uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e
+      with:
+        channel: ${{ matrix.channel }}
+    - run: flutter test
   html_flex:
     runs-on: ubuntu-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-      - name: Verify hashes
-        run: |
-          set -e
+    - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8
+    - name: Verify hashes
+      run: 'set -e
 
-          _scripts=$( cat packages/core/lib/src/widgets/html_flex.dart | head -n 22 | tail -n 21 )
-          bash -c "$_scripts"
+
+        _scripts=$( cat packages/core/lib/src/widgets/html_flex.dart | head -n 22 | tail -n 21 )
+
+        bash -c "$_scripts"
+
+        '
+'on':
+  push:
+    branches:
+    - master
+  pull_request:
+    branches-ignore:
+    - release/beta
+    - release/master
+  workflow_dispatch: null
